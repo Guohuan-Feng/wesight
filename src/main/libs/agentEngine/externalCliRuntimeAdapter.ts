@@ -53,6 +53,9 @@ const CLI_STARTUP_TIMEOUT_MS = 30_000;
 const CLAUDE_NO_CONTENT_NOTICE_MS = 8_000;
 const CLAUDE_NO_CONTENT_TIMEOUT_MS = 120_000;
 const CODEX_NO_JSON_NOTICE_MS = 12_000;
+const JIUWEN_GATEWAY_TURN_TIMEOUT_MS = 20 * 60_000;
+const JIUWEN_GATEWAY_START_TIMEOUT_MS = 30_000;
+const JIUWEN_GATEWAY_URL = 'ws://127.0.0.1:19001/acp';
 const CONTENT_TRUNCATED_HINT = '\n...[truncated to prevent memory pressure]';
 const WINDOWS_HIDE_INIT_SCRIPT_NAME = 'external_cli_windows_hide_init.cjs';
 const WINDOWS_HIDE_INIT_SCRIPT_CONTENT = [
@@ -156,6 +159,18 @@ type ActiveCliSession = {
   localClaudeConfig: LocalClaudeCodeEnvLoadResult | null;
   configSource: ExternalAgentConfigSource;
   codexGeneratedImageIds: Set<string>;
+};
+
+type AssistantAccumulator = {
+  sessionId: string;
+  assistantMessageId: string | null;
+  assistantContent: string;
+};
+
+type ActiveJiuwenGatewaySession = AssistantAccumulator & {
+  ws: WebSocket | null;
+  cliSessionId: string | null;
+  timeoutTimer: ReturnType<typeof setTimeout> | null;
 };
 
 type ExternalCliRuntimeAdapterDeps = {
@@ -273,6 +288,7 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
   private readonly store: CoworkStore;
   private readonly getCurrentProvider?: (appType: ExternalAgentProviderAppType) => ExternalAgentProvider | null;
   private readonly activeSessions = new Map<string, ActiveCliSession>();
+  private readonly activeJiuwenGatewaySessions = new Map<string, ActiveJiuwenGatewaySession>();
   private readonly stoppedSessions = new Set<string>();
 
   constructor(deps: ExternalCliRuntimeAdapterDeps) {
@@ -314,6 +330,15 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
       this.cleanupCodexHomeDir(active.codexHomeDir);
       this.activeSessions.delete(sessionId);
     }
+    const jiuwenActive = this.activeJiuwenGatewaySessions.get(sessionId);
+    if (jiuwenActive) {
+      if (jiuwenActive.timeoutTimer) {
+        clearTimeout(jiuwenActive.timeoutTimer);
+        jiuwenActive.timeoutTimer = null;
+      }
+      jiuwenActive.ws?.close();
+      this.activeJiuwenGatewaySessions.delete(sessionId);
+    }
     this.store.updateSession(sessionId, { status: 'idle' });
     this.emit('sessionStopped', sessionId);
   }
@@ -330,7 +355,7 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
   }
 
   isSessionActive(sessionId: string): boolean {
-    return this.activeSessions.has(sessionId);
+    return this.activeSessions.has(sessionId) || this.activeJiuwenGatewaySessions.has(sessionId);
   }
 
   getSessionConfirmationMode(_sessionId: string): 'modal' | 'text' | null {
@@ -385,6 +410,14 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     const claudeCodePermissionMode = this.resolveClaudeCodePermissionMode(options.runtimeSnapshot);
     const effectivePrompt = this.buildEffectivePrompt(sessionId, prompt, systemPrompt, claudeCodePermissionMode);
     const imagePaths = this.materializeImageAttachments(sessionId, options.imageAttachments);
+    if (this.engine === CoworkAgentEngine.JiuwenSwarm) {
+      try {
+        await this.runJiuwenSwarmGatewayTurn(sessionId, effectivePrompt, imagePaths, currentSession?.claudeSessionId ?? null, cwd);
+      } finally {
+        this.cleanupImagePaths(imagePaths);
+      }
+      return;
+    }
     const apiConfigOverride = getApiOverrideFromRuntimeSnapshot(options.runtimeSnapshot);
     const env = await getEnhancedEnvWithTmpdir(cwd, 'local', {
       injectCoworkModelConfig: this.shouldInjectCoworkModelConfig(),
@@ -772,6 +805,9 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     if (this.engine === CoworkAgentEngine.GrokBuild) {
       return ExternalAgentConfigSource.LocalCli;
     }
+    if (this.engine === CoworkAgentEngine.JiuwenSwarm) {
+      return ExternalAgentConfigSource.LocalCli;
+    }
     return ExternalAgentConfigSource.WesightModel;
   }
 
@@ -793,6 +829,9 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     }
     if (this.engine === CoworkAgentEngine.GrokBuild) {
       return this.getCurrentProvider?.('grok') ?? null;
+    }
+    if (this.engine === CoworkAgentEngine.JiuwenSwarm) {
+      return this.getCurrentProvider?.('jiuwenswarm') ?? null;
     }
     return null;
   }
@@ -823,6 +862,7 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     if (this.engine === CoworkAgentEngine.Codex) return 'codex';
     if (this.engine === CoworkAgentEngine.OpenCode) return 'opencode';
     if (this.engine === CoworkAgentEngine.GrokBuild) return 'grok';
+    if (this.engine === CoworkAgentEngine.JiuwenSwarm) return 'jiuwenswarm-tui';
     return 'qwen';
   }
 
@@ -916,6 +956,333 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     }
 
     return null;
+  }
+
+  private async runJiuwenSwarmGatewayTurn(
+    sessionId: string,
+    prompt: string,
+    imagePaths: string[],
+    cliSessionId: string | null,
+    cwd: string,
+  ): Promise<void> {
+    const WebSocketCtor = globalThis.WebSocket;
+    if (typeof WebSocketCtor !== 'function') {
+      this.handleError(sessionId, 'JiuwenSwarm Gateway requires a runtime with WebSocket support.');
+      return;
+    }
+    const gatewayReady = await this.ensureJiuwenSwarmGateway(sessionId, cwd, WebSocketCtor);
+    if (!gatewayReady) return;
+
+    const promptWithFiles = imagePaths.length > 0
+      ? `${prompt}\n\nAttached local files:\n${imagePaths.map((imagePath) => imagePath).join('\n')}`
+      : prompt;
+    const acpSessionId = cliSessionId || sessionId;
+    const active: ActiveJiuwenGatewaySession = {
+      sessionId,
+      cliSessionId: acpSessionId,
+      assistantMessageId: null,
+      assistantContent: '',
+      ws: null,
+      timeoutTimer: null,
+    };
+    this.activeJiuwenGatewaySessions.set(sessionId, active);
+
+    await new Promise<void>((resolve) => {
+      let nextRpcId = 1;
+      let promptRpcId: number | null = null;
+      let settled = false;
+
+      const finish = (status: 'completed' | 'idle' | 'error', error?: string) => {
+        if (settled) return;
+        settled = true;
+        if (active.timeoutTimer) {
+          clearTimeout(active.timeoutTimer);
+          active.timeoutTimer = null;
+        }
+        active.ws?.close();
+        this.activeJiuwenGatewaySessions.delete(sessionId);
+        this.finalizeAssistant(active);
+
+        if (this.stoppedSessions.has(sessionId)) {
+          this.store.updateSession(sessionId, { status: 'idle' });
+          this.emit('sessionStopped', sessionId);
+          resolve();
+          return;
+        }
+
+        if (status === 'completed') {
+          this.store.updateSession(sessionId, { status: 'completed', claudeSessionId: active.cliSessionId });
+          this.applyTurnMemoryUpdates(sessionId);
+          this.emit('complete', sessionId, active.cliSessionId);
+          resolve();
+          return;
+        }
+        if (status === 'idle') {
+          this.store.updateSession(sessionId, { status: 'idle' });
+          resolve();
+          return;
+        }
+        this.handleError(sessionId, error || 'JiuwenSwarm Gateway returned an error.');
+        resolve();
+      };
+
+      const sendRpc = (method: string, params: Record<string, unknown>): number => {
+        const id = nextRpcId++;
+        active.ws?.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+        return id;
+      };
+
+      active.timeoutTimer = setTimeout(() => {
+        finish('error', `JiuwenSwarm Gateway did not finish within ${Math.round(JIUWEN_GATEWAY_TURN_TIMEOUT_MS / 1000)} seconds.`);
+      }, JIUWEN_GATEWAY_TURN_TIMEOUT_MS);
+
+      const ws = new WebSocketCtor(JIUWEN_GATEWAY_URL);
+      active.ws = ws;
+
+      ws.addEventListener('open', () => {
+        sendRpc('initialize', {});
+        sendRpc('session/new', { sessionId: acpSessionId });
+        promptRpcId = sendRpc('session/prompt', {
+          sessionId: acpSessionId,
+          prompt: [{ type: 'text', text: promptWithFiles }],
+        });
+      });
+
+      ws.addEventListener('message', (event: MessageEvent) => {
+        const data = typeof event.data === 'string' ? event.data : String(event.data ?? '');
+        if (!data.trim()) return;
+        let message: unknown;
+        try {
+          message = JSON.parse(data);
+        } catch {
+          return;
+        }
+        this.handleJiuwenGatewayMessage(active, message);
+        if (!isRecord(message)) return;
+        if (isRecord(message.error)) {
+          finish('error', firstString(message.error.message) ?? stringifyPayload(message.error));
+          return;
+        }
+        if (promptRpcId !== null && message.id === promptRpcId && isRecord(message.result)) {
+          finish('completed');
+        }
+      });
+
+      ws.addEventListener('error', () => {
+        finish('error', 'JiuwenSwarm Gateway is not reachable. Start it with `jiuwenswarm-start app` and try again.');
+      });
+
+      ws.addEventListener('close', () => {
+        if (!settled) {
+          finish(active.assistantContent.trim() ? 'completed' : 'error', 'JiuwenSwarm Gateway connection closed before a response was produced.');
+        }
+      });
+    });
+  }
+
+  private async ensureJiuwenSwarmGateway(
+    sessionId: string,
+    cwd: string,
+    WebSocketCtor: typeof WebSocket,
+  ): Promise<boolean> {
+    if (await this.probeJiuwenSwarmGateway(WebSocketCtor, 1_500)) {
+      return true;
+    }
+
+    let env: Record<string, string | undefined> = {};
+    try {
+      env = await getEnhancedEnvWithTmpdir(cwd, 'local');
+    } catch {
+      env = { ...process.env };
+    }
+    env.PATH = this.withJiuwenSwarmPathEntries(env.PATH || process.env.PATH || '');
+
+    try {
+      const child = spawn('jiuwenswarm-start', ['app'], {
+        cwd,
+        env,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+    } catch (error) {
+      this.handleError(
+        sessionId,
+        `JiuwenSwarm Gateway is not reachable and could not be started automatically: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    }
+
+    const deadline = Date.now() + JIUWEN_GATEWAY_START_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      if (await this.probeJiuwenSwarmGateway(WebSocketCtor, 1_500)) {
+        return true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+
+    this.handleError(
+      sessionId,
+      'JiuwenSwarm Gateway did not become ready after starting. Check `jiuwenswarm-start app` logs and model configuration.',
+    );
+    return false;
+  }
+
+  private withJiuwenSwarmPathEntries(pathValue: string): string {
+    if (process.platform !== 'darwin') return pathValue;
+    const entries = [
+      path.join(os.homedir(), '.local', 'bin'),
+      path.join(os.homedir(), 'Library', 'Python', '3.13', 'bin'),
+      path.join(os.homedir(), 'Library', 'Python', '3.12', 'bin'),
+      path.join(os.homedir(), 'Library', 'Python', '3.11', 'bin'),
+      '/opt/homebrew/bin',
+      '/usr/local/bin',
+    ];
+    const existing = pathValue.split(path.delimiter).filter(Boolean);
+    const merged = [...entries, ...existing];
+    return [...new Set(merged)].join(path.delimiter);
+  }
+
+  private async probeJiuwenSwarmGateway(
+    WebSocketCtor: typeof WebSocket,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          ws.close();
+        } catch {
+          // Ignore close failures during readiness probing.
+        }
+        resolve(false);
+      }, timeoutMs);
+      const finish = (ready: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          ws.close();
+        } catch {
+          // Ignore close failures during readiness probing.
+        }
+        resolve(ready);
+      };
+      const ws = new WebSocketCtor(JIUWEN_GATEWAY_URL);
+      ws.addEventListener('open', () => finish(true));
+      ws.addEventListener('error', () => finish(false));
+      ws.addEventListener('close', () => finish(false));
+    });
+  }
+
+  private handleJiuwenGatewayMessage(active: AssistantAccumulator, message: unknown): void {
+    if (!isRecord(message)) return;
+    if (message.method === 'session/update' && isRecord(message.params)) {
+      const update = isRecord(message.params.update) ? message.params.update : {};
+      const updateType = String(update.sessionUpdate ?? update.type ?? '');
+      if (updateType === 'agent_message_chunk') {
+        const content = isRecord(update.content) ? update.content : {};
+        const text = firstString(content.text, update.text, update.content);
+        if (text) {
+          this.appendAssistant(active, text);
+        }
+        return;
+      }
+      if (updateType === 'agent_message') {
+        const content = isRecord(update.content) ? update.content : {};
+        const text = firstString(content.text, update.text, update.content);
+        if (text) {
+          this.replaceAssistant(active, text, true);
+        }
+        return;
+      }
+      if (updateType === 'tool_call') {
+        this.handleJiuwenGatewayToolCall(active, update);
+        return;
+      }
+      if (updateType === 'tool_call_update') {
+        this.handleJiuwenGatewayToolCallUpdate(active, update);
+        return;
+      }
+      return;
+    }
+
+    const eventName = firstString(message.event, message.type);
+    const payload = isRecord(message.payload) ? message.payload : {};
+    if (eventName === 'chat.usage_metadata' || eventName === 'chat.usage_summary') {
+      const usage = isRecord(payload.usage)
+        ? payload.usage
+        : isRecord(payload.metadata) && isRecord(payload.metadata.usage_metadata)
+          ? payload.metadata.usage_metadata
+          : null;
+      if (usage) {
+        this.emit('runtimeMetric', active.sessionId, {
+          type: 'usage',
+          inputTokens: firstNumber(usage.input_tokens, usage.inputTokens),
+          outputTokens: firstNumber(usage.output_tokens, usage.outputTokens),
+          contextTokens: firstNumber(usage.total_tokens, usage.totalTokens),
+        });
+      }
+    }
+  }
+
+  private handleJiuwenGatewayToolCall(active: AssistantAccumulator, update: Record<string, unknown>): void {
+    const toolCall = isRecord(update.toolCall) ? update.toolCall : {};
+    const toolName = firstString(
+      toolCall.name,
+      update.toolName,
+      update.name,
+      update.title,
+    ) ?? 'JiuwenSwarm Tool';
+    const toolInput = isRecord(toolCall.arguments)
+      ? toolCall.arguments
+      : isRecord(update.arguments)
+        ? update.arguments
+        : isRecord(update.input)
+          ? update.input
+          : toolCall;
+
+    this.addToolMessage(active.sessionId, {
+      type: 'tool_use',
+      content: `Using tool: ${toolName}`,
+      metadata: {
+        toolName,
+        toolInput,
+        toolUseId: firstString(toolCall.id, update.toolCallId, update.id) ?? undefined,
+      },
+    });
+  }
+
+  private handleJiuwenGatewayToolCallUpdate(active: AssistantAccumulator, update: Record<string, unknown>): void {
+    const toolName = firstString(
+      update.toolName,
+      update.name,
+      update.title,
+    ) ?? 'JiuwenSwarm Tool';
+    const result = firstString(
+      update.result,
+      update.output,
+      update.content,
+      update.text,
+      update.status,
+    ) ?? stringifyPayload(update);
+    const status = String(update.status ?? '').toLowerCase();
+
+    this.addToolMessage(active.sessionId, {
+      type: 'tool_result',
+      content: result,
+      metadata: {
+        toolName,
+        toolResult: result,
+        toolUseId: firstString(update.toolCallId, update.id) ?? undefined,
+        isError: status.includes('error') || status.includes('failed'),
+      },
+    });
   }
 
   private getWindowsPathEntries(env: Record<string, string | undefined>): string[] {
@@ -2044,12 +2411,12 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     return hasVisibleOutput;
   }
 
-  private appendAssistant(active: ActiveCliSession, delta: string): void {
+  private appendAssistant(active: AssistantAccumulator, delta: string): void {
     const next = truncateLargeContent(`${active.assistantContent}${delta}`, STREAMING_TEXT_MAX_CHARS);
     this.replaceAssistant(active, next, false);
   }
 
-  private replaceAssistant(active: ActiveCliSession, content: string, isFinal: boolean): void {
+  private replaceAssistant(active: AssistantAccumulator, content: string, isFinal: boolean): void {
     const safeContent = truncateLargeContent(content, STREAMING_TEXT_MAX_CHARS);
     active.assistantContent = safeContent;
     if (!active.assistantMessageId) {
@@ -2069,7 +2436,7 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     this.emit('messageUpdate', active.sessionId, active.assistantMessageId, safeContent);
   }
 
-  private finalizeAssistant(active: ActiveCliSession): void {
+  private finalizeAssistant(active: AssistantAccumulator): void {
     if (!active.assistantMessageId) return;
     this.store.updateMessage(active.sessionId, active.assistantMessageId, {
       content: active.assistantContent,
@@ -2182,6 +2549,7 @@ export class ExternalCliRuntimeAdapter extends EventEmitter implements CoworkRun
     if (this.engine === CoworkAgentEngine.Codex) return 'Codex CLI';
     if (this.engine === CoworkAgentEngine.OpenCode) return 'OpenCode CLI';
     if (this.engine === CoworkAgentEngine.GrokBuild) return 'Grok Build CLI';
+    if (this.engine === CoworkAgentEngine.JiuwenSwarm) return 'JiuwenSwarm Agent';
     return 'Qwen Code CLI';
   }
 }

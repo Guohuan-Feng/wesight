@@ -6,11 +6,12 @@ import { i18nService } from '../../services/i18n';
 const ENGINE_OPTIONS: CoworkAgentEngineType[] = [
   CoworkAgentEngine.YdCowork,
   CoworkAgentEngine.ClaudeCode,
+  CoworkAgentEngine.JiuwenSwarm,
+  CoworkAgentEngine.OpenCode,
   CoworkAgentEngine.Codex,
   CoworkAgentEngine.CodexApp,
   CoworkAgentEngine.OpenClaw,
   CoworkAgentEngine.Hermes,
-  CoworkAgentEngine.OpenCode,
   CoworkAgentEngine.GrokBuild,
   CoworkAgentEngine.QwenCode,
   CoworkAgentEngine.DeepSeekTui,
@@ -36,6 +37,8 @@ export const getAgentEngineLabel = (engine: CoworkAgentEngineType): string => {
       return i18nService.t('coworkAgentEngineQwenCode');
     case CoworkAgentEngine.DeepSeekTui:
       return i18nService.t('coworkAgentEngineDeepSeekTui');
+    case CoworkAgentEngine.JiuwenSwarm:
+      return i18nService.t('coworkAgentEngineJiuwenSwarm');
     case CoworkAgentEngine.YdCowork:
     default:
       return i18nService.t('coworkAgentEngineClaudeLegacy');

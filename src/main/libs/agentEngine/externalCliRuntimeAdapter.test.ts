@@ -215,6 +215,123 @@ describe('ExternalCliRuntimeAdapter Codex local config', () => {
     expect(messages[0].metadata).toEqual({ isStreaming: false, isFinal: true });
   });
 
+  test('streams assistant text from JiuwenSwarm Gateway ACP updates', () => {
+    const { store, messages } = createStore();
+    const adapter = new ExternalCliRuntimeAdapter({
+      engine: CoworkAgentEngine.JiuwenSwarm,
+      store,
+    });
+    const metrics: unknown[] = [];
+    adapter.on('runtimeMetric', (_sessionId, metric) => {
+      metrics.push(metric);
+    });
+    const internals = adapter as unknown as {
+      handleJiuwenGatewayMessage: (active: {
+        sessionId: string;
+        assistantMessageId: string | null;
+        assistantContent: string;
+      }, event: unknown) => void;
+    };
+    const active = {
+      sessionId: 'session-1',
+      assistantMessageId: null,
+      assistantContent: '',
+    };
+
+    internals.handleJiuwenGatewayMessage(active, {
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'session-1',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Jiuwen' },
+        },
+      },
+    });
+    internals.handleJiuwenGatewayMessage(active, {
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'session-1',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Swarm response' },
+        },
+      },
+    });
+    internals.handleJiuwenGatewayMessage(active, {
+      type: 'event',
+      event: 'chat.usage_summary',
+      payload: {
+        usage: {
+          input_tokens: 10,
+          output_tokens: 3,
+          total_tokens: 13,
+        },
+      },
+    });
+    internals.handleJiuwenGatewayMessage(active, {
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'session-1',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCall: {
+            id: 'tool-1',
+            name: 'shell',
+            arguments: {
+              command: 'pwd',
+            },
+          },
+        },
+      },
+    });
+    internals.handleJiuwenGatewayMessage(active, {
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'session-1',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'tool-1',
+          toolName: 'shell',
+          status: 'completed',
+          output: '/workspace',
+        },
+      },
+    });
+
+    expect(messages).toHaveLength(3);
+    expect(messages[0].type).toBe('assistant');
+    expect(messages[0].content).toBe('JiuwenSwarm response');
+    expect(messages[0].metadata).toEqual({ isStreaming: true, isFinal: false });
+    expect(messages[1].type).toBe('tool_use');
+    expect(messages[1].content).toBe('Using tool: shell');
+    expect(messages[1].metadata).toMatchObject({
+      toolName: 'shell',
+      toolInput: {
+        command: 'pwd',
+      },
+      toolUseId: 'tool-1',
+    });
+    expect(messages[2].type).toBe('tool_result');
+    expect(messages[2].content).toBe('/workspace');
+    expect(messages[2].metadata).toMatchObject({
+      toolName: 'shell',
+      toolResult: '/workspace',
+      toolUseId: 'tool-1',
+      isError: false,
+    });
+    expect(metrics).toEqual([{
+      type: 'usage',
+      inputTokens: 10,
+      outputTokens: 3,
+      contextTokens: 13,
+    }]);
+  });
+
   test('redacts Claude Code stream text from log summaries', () => {
     const { store } = createStore();
     const adapter = new ExternalCliRuntimeAdapter({

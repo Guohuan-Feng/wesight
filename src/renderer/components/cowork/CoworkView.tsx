@@ -52,6 +52,37 @@ const COWORK_SLASH_PANEL_COMMANDS = [
   { command: '/memory', descriptionKey: 'coworkSlashCommandMemory' },
 ] as const;
 
+const JIUWEN_SWARM_PASSTHROUGH_SLASH_COMMANDS = new Set([
+  '/plan',
+  '/resume',
+  '/new_session',
+  '/mode',
+  '/switch',
+  '/skills',
+  '/model',
+  '/mcp',
+  '/diff',
+  '/compact',
+  '/init',
+  '/branch',
+  '/rewind',
+  '/memory',
+  '/cron',
+  '/context',
+  '/workspace',
+  '/status',
+  '/permissions',
+  '/sandbox',
+  '/evolve',
+  '/evolve_list',
+  '/evolve_simplify',
+  '/evolve_rebuild',
+  '/teamskills',
+  '/export',
+  '/auto-harness',
+  '/help',
+]);
+
 const usesLocalCliModelConfigForEngine = (
   config: RootState['cowork']['config'],
   engine: CoworkAgentEngine,
@@ -86,6 +117,7 @@ const usesLocalCliModelConfigForEngine = (
     engine === CoworkAgentEngine.DeepSeekTui
     && config.deepseekTuiConfigSource === ExternalAgentConfigSource.LocalCli
   )
+  || engine === CoworkAgentEngine.JiuwenSwarm
 );
 
 const shouldRequireWesightModelConfig = (engine?: CoworkAgentEngine): boolean => (
@@ -104,6 +136,7 @@ const getCliAppTypeForEngine = (engine: CoworkAgentEngine): ExternalAgentProvide
   if (engine === CoworkAgentEngine.GrokBuild) return 'grok';
   if (engine === CoworkAgentEngine.QwenCode) return 'qwen';
   if (engine === CoworkAgentEngine.DeepSeekTui) return 'deepseek_tui';
+  if (engine === CoworkAgentEngine.JiuwenSwarm) return 'jiuwenswarm';
   return null;
 };
 
@@ -128,6 +161,7 @@ const getEngineLabelKey = (engine: CoworkAgentEngine): string => {
   if (engine === CoworkAgentEngine.GrokBuild) return 'coworkAgentEngineGrokBuild';
   if (engine === CoworkAgentEngine.QwenCode) return 'coworkAgentEngineQwenCode';
   if (engine === CoworkAgentEngine.DeepSeekTui) return 'coworkAgentEngineDeepSeekTui';
+  if (engine === CoworkAgentEngine.JiuwenSwarm) return 'coworkAgentEngineJiuwenSwarm';
   if (engine === CoworkAgentEngine.CodexApp) return 'coworkAgentEngineCodexApp';
   return 'coworkAgentEngineClaudeLegacy';
 };
@@ -612,6 +646,8 @@ const CoworkView: React.FC<CoworkViewProps> = ({ onRequestAppSettings, onShowSki
         return i18nService.t('coworkAgentEngineQwenCode');
       case CoworkAgentEngine.DeepSeekTui:
         return i18nService.t('coworkAgentEngineDeepSeekTui');
+      case CoworkAgentEngine.JiuwenSwarm:
+        return i18nService.t('coworkAgentEngineJiuwenSwarm');
       case CoworkAgentEngine.OpenClaw:
         return i18nService.t('coworkAgentEngineOpenClaw');
       case CoworkAgentEngine.Hermes:
@@ -694,6 +730,12 @@ const CoworkView: React.FC<CoworkViewProps> = ({ onRequestAppSettings, onShowSki
 
   const handleSlashCommand: CoworkSlashCommandHandler = async (command) => {
     const normalizedCommand = command.toLowerCase();
+    if (
+      selectedRuntimeEngine === CoworkAgentEngine.JiuwenSwarm
+      && JIUWEN_SWARM_PASSTHROUGH_SLASH_COMMANDS.has(normalizedCommand)
+    ) {
+      return false;
+    }
     switch (normalizedCommand) {
       case '/model':
         openModelSelector();
@@ -782,6 +824,9 @@ const CoworkView: React.FC<CoworkViewProps> = ({ onRequestAppSettings, onShowSki
       selectedRuntimeEngine === CoworkAgentEngine.DeepSeekTui
       && config.deepseekTuiConfigSource === ExternalAgentConfigSource.LocalCli
     ) {
+      return i18nService.t('coworkAgentConfigSourceLocalCli');
+    }
+    if (selectedRuntimeEngine === CoworkAgentEngine.JiuwenSwarm) {
       return i18nService.t('coworkAgentConfigSourceLocalCli');
     }
     if (selectedModel?.name) {

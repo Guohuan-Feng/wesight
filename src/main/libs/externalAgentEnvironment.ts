@@ -24,7 +24,7 @@ import {
 } from './hermesConfig';
 import { readOpenClawGlobalConfig, summarizeOpenClawConfig } from './openclawSystemRuntime';
 
-export type CliAppType = 'claude' | 'codex' | 'hermes' | 'openclaw' | 'opencode' | 'grok' | 'qwen' | 'deepseek_tui';
+export type CliAppType = 'claude' | 'codex' | 'hermes' | 'openclaw' | 'opencode' | 'grok' | 'qwen' | 'deepseek_tui' | 'jiuwenswarm';
 export type CliAuthStatus = 'unknown' | 'logged_out' | 'logged_in' | 'expired' | 'unconfigured';
 
 export interface CliAppConfigSnapshot {
@@ -255,6 +255,8 @@ const getQwenCodeConfigDir = (): string => path.join(homeDir(), '.qwen');
 
 const getDeepSeekTuiConfigDir = (): string => path.join(homeDir(), '.deepseek');
 
+const getJiuwenSwarmConfigDir = (): string => path.join(homeDir(), '.jiuwenswarm');
+
 const readOpenCodeConfigSummary = (
   configPath: string,
 ): { providerId: string | null; providerName: string | null; count: number } => {
@@ -384,6 +386,7 @@ const localEnvKeysByAppType: Record<CliAppType, string[]> = {
   grok: ['GROK_API_KEY', 'XAI_API_KEY', 'X_AI_API_KEY'],
   qwen: ['DASHSCOPE_API_KEY', 'QWEN_API_KEY'],
   deepseek_tui: ['DEEPSEEK_API_KEY', 'OPENAI_API_KEY'],
+  jiuwenswarm: ['API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'DASHSCOPE_API_KEY', 'HUAWEI_MAAS_API_KEY'],
 };
 
 const formatAuthSource = (filePath: string): string => (
@@ -488,7 +491,7 @@ const readCurrentProviderFromDb = (
   appType: CliAppType,
   settingsCurrentProviderId: string | null,
 ): { provider: ProviderRow | null; count: number } => {
-  if (appType === 'openclaw' || appType === 'opencode' || appType === 'grok' || appType === 'qwen' || appType === 'deepseek_tui') {
+  if (appType === 'openclaw' || appType === 'opencode' || appType === 'grok' || appType === 'qwen' || appType === 'deepseek_tui' || appType === 'jiuwenswarm') {
     return { provider: null, count: 0 };
   }
   if (!fs.existsSync(dbPath)) {
@@ -609,6 +612,9 @@ const buildProbeEnv = (
     process.env.PATH ?? '',
     path.join(homeDir(), '.npm-global', 'bin'),
     path.join(homeDir(), '.local', 'bin'),
+    path.join(homeDir(), 'Library', 'Python', '3.13', 'bin'),
+    path.join(homeDir(), 'Library', 'Python', '3.12', 'bin'),
+    path.join(homeDir(), 'Library', 'Python', '3.11', 'bin'),
     '/opt/homebrew/bin',
     '/usr/local/bin',
   ];
@@ -673,6 +679,16 @@ const getWindowsSearchPaths = (command: string): string[] => {
   if (command === 'deepseek-tui') {
     return [
       path.join(appData, 'npm', 'deepseek-tui.cmd'),
+    ];
+  }
+  if (command === 'jiuwenswarm-tui') {
+    return [
+      path.join(appData, 'Python', 'Python313', 'Scripts', 'jiuwenswarm-tui.exe'),
+      path.join(appData, 'Python', 'Python312', 'Scripts', 'jiuwenswarm-tui.exe'),
+      path.join(appData, 'Python', 'Python311', 'Scripts', 'jiuwenswarm-tui.exe'),
+      path.join(localAppData, 'Programs', 'Python', 'Python313', 'Scripts', 'jiuwenswarm-tui.exe'),
+      path.join(localAppData, 'Programs', 'Python', 'Python312', 'Scripts', 'jiuwenswarm-tui.exe'),
+      path.join(localAppData, 'Programs', 'Python', 'Python311', 'Scripts', 'jiuwenswarm-tui.exe'),
     ];
   }
 
@@ -794,7 +810,9 @@ const buildCliConfigSnapshot = (
         ? getGrokBuildConfigDir()
         : appType === 'qwen'
           ? getQwenCodeConfigDir()
-          : getDeepSeekTuiConfigDir();
+          : appType === 'deepseek_tui'
+            ? getDeepSeekTuiConfigDir()
+            : getJiuwenSwarmConfigDir();
   const primaryConfigPath = appType === 'claude'
     ? resolveClaudeSettingsPath(configDir)
     : appType === 'codex'
@@ -809,7 +827,9 @@ const buildCliConfigSnapshot = (
         ? path.join(configDir, 'config.toml')
         : appType === 'qwen'
           ? path.join(configDir, 'settings.json')
-          : path.join(configDir, 'config.toml');
+        : appType === 'deepseek_tui'
+          ? path.join(configDir, 'config.toml')
+            : path.join(configDir, 'config', 'config.yaml');
   const secondaryConfigPaths = appType === 'claude'
     ? [resolveClaudeMcpPath(configDir, Boolean(claudeOverride))]
     : appType === 'codex'
@@ -824,7 +844,12 @@ const buildCliConfigSnapshot = (
         ? [path.join(configDir, 'auth.json')]
         : appType === 'qwen'
           ? [path.join(configDir, 'oauth_creds.json')]
-          : [path.join(configDir, 'sessions')];
+        : appType === 'deepseek_tui'
+          ? [path.join(configDir, 'sessions')]
+            : [
+              path.join(configDir, 'config', 'config.yml'),
+              path.join(configDir, 'config', '.env'),
+            ];
   const settingsCurrentProviderId = getCurrentProviderSetting(settings, appType);
   if (appType === 'opencode') {
     const summary = readOpenCodeConfigSummary(primaryConfigPath);
@@ -902,6 +927,19 @@ const buildCliConfigSnapshot = (
       currentProviderId: summary.providerId,
       currentProviderName: summary.providerName,
       providerCount: summary.count,
+    };
+  }
+  if (appType === 'jiuwenswarm') {
+    const configExists = fs.existsSync(primaryConfigPath);
+    return {
+      appType,
+      configDir,
+      primaryConfigPath,
+      secondaryConfigPaths,
+      configExists,
+      currentProviderId: configExists ? 'jiuwenswarm' : null,
+      currentProviderName: configExists ? 'JiuwenSwarm config' : null,
+      providerCount: configExists ? 1 : 0,
     };
   }
   const { provider, count } = readCurrentProviderFromDb(dbPath, appType, settingsCurrentProviderId);
@@ -989,6 +1027,7 @@ const AGENT_ENGINE_COMMANDS = [
   { engine: CoworkAgentEngine.GrokBuild, appType: 'grok', command: 'grok' },
   { engine: CoworkAgentEngine.QwenCode, appType: 'qwen', command: 'qwen' },
   { engine: CoworkAgentEngine.DeepSeekTui, appType: 'deepseek_tui', command: 'deepseek-tui' },
+  { engine: CoworkAgentEngine.JiuwenSwarm, appType: 'jiuwenswarm', command: 'jiuwenswarm-tui' },
 ] as const satisfies Array<{ engine: CliCoworkAgentEngine; appType: CliAppType; command: string }>;
 
 const listAgentEngineCommands = (

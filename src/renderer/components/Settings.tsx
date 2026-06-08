@@ -114,6 +114,16 @@ const COWORK_AGENT_ENGINE_OPTIONS: Array<{
     hintKey: 'coworkAgentEngineClaudeCodeHint',
   },
   {
+    value: CoworkAgentEngineValue.JiuwenSwarm,
+    labelKey: 'coworkAgentEngineJiuwenSwarm',
+    hintKey: 'coworkAgentEngineJiuwenSwarmHint',
+  },
+  {
+    value: CoworkAgentEngineValue.OpenCode,
+    labelKey: 'coworkAgentEngineOpenCode',
+    hintKey: 'coworkAgentEngineOpenCodeHint',
+  },
+  {
     value: CoworkAgentEngineValue.Codex,
     labelKey: 'coworkAgentEngineCodex',
     hintKey: 'coworkAgentEngineCodexHint',
@@ -122,11 +132,6 @@ const COWORK_AGENT_ENGINE_OPTIONS: Array<{
     value: CoworkAgentEngineValue.CodexApp,
     labelKey: 'coworkAgentEngineCodexApp',
     hintKey: 'coworkAgentEngineCodexAppHint',
-  },
-  {
-    value: CoworkAgentEngineValue.OpenCode,
-    labelKey: 'coworkAgentEngineOpenCode',
-    hintKey: 'coworkAgentEngineOpenCodeHint',
   },
   {
     value: CoworkAgentEngineValue.GrokBuild,
@@ -982,6 +987,7 @@ const Settings: React.FC<SettingsProps> = ({ onClose, initialTab, notice, notice
     grok: '',
     qwen: '',
     deepseek_tui: '',
+    jiuwenswarm: '',
   });
   const [agentProviderLists, setAgentProviderLists] = useState<Partial<Record<ExternalAgentProviderAppType, ExternalAgentProviderListResult>>>({});
   const [agentProviderLoadingAppType, setAgentProviderLoadingAppType] = useState<ExternalAgentProviderAppType | null>(null);
@@ -994,6 +1000,7 @@ const Settings: React.FC<SettingsProps> = ({ onClose, initialTab, notice, notice
     if (coworkAgentEngine === CoworkAgentEngineValue.OpenCode) return 'opencode';
     if (coworkAgentEngine === CoworkAgentEngineValue.QwenCode) return 'qwen';
     if (coworkAgentEngine === CoworkAgentEngineValue.DeepSeekTui) return 'deepseek_tui';
+    if (coworkAgentEngine === CoworkAgentEngineValue.JiuwenSwarm) return 'jiuwenswarm';
     return null;
   }, [coworkAgentEngine]);
 
@@ -3569,6 +3576,7 @@ const Settings: React.FC<SettingsProps> = ({ onClose, initialTab, notice, notice
       || engine === CoworkAgentEngineValue.GrokBuild
       || engine === CoworkAgentEngineValue.QwenCode
       || engine === CoworkAgentEngineValue.DeepSeekTui
+      || engine === CoworkAgentEngineValue.JiuwenSwarm
     ) {
       return (
         <div className="mt-4 space-y-4">
@@ -3654,6 +3662,7 @@ const Settings: React.FC<SettingsProps> = ({ onClose, initialTab, notice, notice
     if (selectedExternalAgentAppType === 'opencode') return opencodeConfigSource;
     if (selectedExternalAgentAppType === 'qwen') return qwenCodeConfigSource;
     if (selectedExternalAgentAppType === 'deepseek_tui') return deepseekTuiConfigSource;
+    if (selectedExternalAgentAppType === 'jiuwenswarm') return ExternalAgentConfigSourceValue.LocalCli;
     return null;
   }, [
     claudeCodeConfigSource,

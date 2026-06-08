@@ -141,6 +141,17 @@ const INSTALL_TARGETS: Record<CliAppType, InstallTarget> = {
       },
     ],
   },
+  jiuwenswarm: {
+    appType: 'jiuwenswarm',
+    displayName: 'JiuwenSwarm',
+    command: 'jiuwenswarm-tui',
+    methods: [
+      {
+        id: 'pip',
+        packageName: 'jiuwenswarm jiuwenswarm-tui',
+      },
+    ],
+  },
 };
 
 const readInstallSnapshot = async (): Promise<ExternalAgentEnvironmentSnapshot> => {
@@ -171,6 +182,29 @@ const buildInstallScript = (target: InstallTarget): string => {
   const isWindows = process.platform === 'win32';
 
   if (isWindows) {
+    if (method.id === 'pip') {
+      return [
+        '$OutputEncoding = [System.Text.Encoding]::UTF8',
+        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+        '$pythonPath = (Get-Command python -ErrorAction SilentlyContinue).Source',
+        'if (-not $pythonPath) { $pythonPath = (Get-Command py -ErrorAction SilentlyContinue).Source }',
+        'if (-not $pythonPath) {',
+        '  Write-Host "Python was not found, please install Python 3.11-3.13 first"',
+        '  exit 1',
+        '}',
+        `Write-Host "__WESIGHT_INSTALL_METHOD__=${method.id}"`,
+        `& $pythonPath -m pip install --upgrade ${method.packageName ?? ''}`,
+        `$cmdPath = (Get-Command ${target.command} -ErrorAction SilentlyContinue).Source`,
+        'if (-not $cmdPath) {',
+        `  Write-Host "${target.command} command was not found after installation."`,
+        '  exit 127',
+        '}',
+        'Write-Host "__WESIGHT_BINARY_PATH__=$cmdPath"',
+        '$version = & $cmdPath --version 2>&1 | Select-Object -First 1',
+        'Write-Host "__WESIGHT_VERSION__=$version"',
+      ].join('\r\n');
+    }
+
     if (method.id === 'npm') {
       return [
         '$OutputEncoding = [System.Text.Encoding]::UTF8',
@@ -219,6 +253,36 @@ const buildInstallScript = (target: InstallTarget): string => {
     throw new Error(`Automatic installation is not available for ${target.displayName} on Windows.`);
   }
 
+  if (method.id === 'pip') {
+    return [
+      'set -e',
+      'export PATH="$HOME/.local/bin:$HOME/Library/Python/3.13/bin:$HOME/Library/Python/3.12/bin:$HOME/Library/Python/3.11/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
+      'PYTHON_BIN=""',
+      'if command -v python3 >/dev/null 2>&1; then',
+      '  PYTHON_BIN="$(command -v python3)"',
+      'elif command -v python >/dev/null 2>&1; then',
+      '  PYTHON_BIN="$(command -v python)"',
+      'else',
+      '  echo "Python was not found, please install Python 3.11-3.13 first." >&2',
+      '  exit 127',
+      'fi',
+      `echo "__WESIGHT_INSTALL_METHOD__=${method.id}"`,
+      `$PYTHON_BIN -m pip install --user --upgrade ${method.packageName ?? ''}`,
+      'BINARY_PATH=""',
+      `if command -v ${target.command} >/dev/null 2>&1; then`,
+      `  BINARY_PATH="$(command -v ${target.command})"`,
+      `elif [ -x "$HOME/.local/bin/${target.command}" ]; then`,
+      `  BINARY_PATH="$HOME/.local/bin/${target.command}"`,
+      'else',
+      `  echo "${target.command} command was not found after installation." >&2`,
+      '  exit 127',
+      'fi',
+      'echo "__WESIGHT_BINARY_PATH__=${BINARY_PATH}"',
+      'VERSION_OUTPUT=$({ "$BINARY_PATH" --version 2>&1 || true; } | head -n 1)',
+      'echo "__WESIGHT_VERSION__=${VERSION_OUTPUT}"',
+    ].join('\n');
+  }
+
   if (method.id === 'official-installer') {
     const scriptUrl = method.scriptUrl;
     if (!scriptUrl) {
@@ -249,7 +313,7 @@ const buildInstallScript = (target: InstallTarget): string => {
 
   return [
     'set -e',
-    'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
+    'export PATH="$HOME/.local/bin:$HOME/Library/Python/3.13/bin:$HOME/Library/Python/3.12/bin:$HOME/Library/Python/3.11/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
     'if [ -x /opt/homebrew/bin/brew ]; then eval "$(/opt/homebrew/bin/brew shellenv)"; fi',
     'if [ -x /usr/local/bin/brew ]; then eval "$(/usr/local/bin/brew shellenv)"; fi',
     'if ! command -v npm >/dev/null 2>&1; then',

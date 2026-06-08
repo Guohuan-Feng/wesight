@@ -118,6 +118,15 @@ const engineAvatarManifest: Record<CoworkAgentEngine, CoworkStudioAvatar> = {
     faceColor: 0xbfdbfe,
     prop: 'tui',
   },
+  [CoworkAgentEngine.JiuwenSwarm]: {
+    id: 'jiuwenswarm',
+    nameTag: 'Jiuwen',
+    primaryColor: 0x0f766e,
+    secondaryColor: 0x134e4a,
+    accentColor: 0x5eead4,
+    faceColor: 0xccfbf1,
+    prop: 'messenger',
+  },
   [CoworkAgentEngine.YdCowork]: {
     id: 'yd_cowork',
     nameTag: 'WeSight',
@@ -151,6 +160,7 @@ const getConfigSource = (config: CoworkConfig): ExternalAgentConfigSource | null
   if (config.agentEngine === CoworkAgentEngine.GrokBuild) return ExternalAgentConfigSource.LocalCli;
   if (config.agentEngine === CoworkAgentEngine.QwenCode) return config.qwenCodeConfigSource;
   if (config.agentEngine === CoworkAgentEngine.DeepSeekTui) return config.deepseekTuiConfigSource;
+  if (config.agentEngine === CoworkAgentEngine.JiuwenSwarm) return ExternalAgentConfigSource.LocalCli;
   if (config.agentEngine === CoworkAgentEngine.OpenClaw) return config.openclawConfigSource;
   return null;
 };

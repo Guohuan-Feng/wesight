@@ -752,6 +752,7 @@ let codexAppRuntimeAdapter: CodexAppRuntimeAdapter | null = null;
 let openCodeRuntimeAdapter: ExternalCliRuntimeAdapter | null = null;
 let grokBuildRuntimeAdapter: ExternalCliRuntimeAdapter | null = null;
 let qwenCodeRuntimeAdapter: ExternalCliRuntimeAdapter | null = null;
+let jiuwenSwarmRuntimeAdapter: ExternalCliRuntimeAdapter | null = null;
 let deepSeekTuiRuntimeManager: DeepSeekTuiRuntimeManager | null = null;
 let deepSeekTuiRuntimeAdapter: DeepSeekTuiRuntimeAdapter | null = null;
 let coworkEngineRouter: CoworkEngineRouter | null = null;
@@ -1192,6 +1193,7 @@ const getConfigSourceForEngine = (engine: CoworkAgentEngine): string | null => {
   if (engine === CoworkAgentEngineValue.GrokBuild) return ExternalAgentConfigSource.LocalCli;
   if (engine === CoworkAgentEngineValue.QwenCode) return config.qwenCodeConfigSource;
   if (engine === CoworkAgentEngineValue.DeepSeekTui) return config.deepseekTuiConfigSource;
+  if (engine === CoworkAgentEngineValue.JiuwenSwarm) return ExternalAgentConfigSource.LocalCli;
   return ExternalAgentConfigSource.WesightModel;
 };
 
@@ -1205,6 +1207,7 @@ const getExternalProviderAppTypeForEngine = (
   if (engine === CoworkAgentEngineValue.GrokBuild) return 'grok';
   if (engine === CoworkAgentEngineValue.QwenCode) return 'qwen';
   if (engine === CoworkAgentEngineValue.DeepSeekTui) return 'deepseek_tui';
+  if (engine === CoworkAgentEngineValue.JiuwenSwarm) return 'jiuwenswarm';
   return null;
 };
 
@@ -1271,6 +1274,7 @@ const getEngineSnapshotLabel = (engine: CoworkAgentEngine): string => {
   if (engine === CoworkAgentEngineValue.GrokBuild) return 'Grok Build';
   if (engine === CoworkAgentEngineValue.QwenCode) return 'Qwen Code';
   if (engine === CoworkAgentEngineValue.DeepSeekTui) return 'DeepSeek-TUI';
+  if (engine === CoworkAgentEngineValue.JiuwenSwarm) return 'JiuwenSwarm';
   return 'Cowork';
 };
 
@@ -1638,6 +1642,10 @@ const applyExternalAgentConfigSourceForEngine = (engine: CoworkAgentEngine): voi
   }
   if (engine === CoworkAgentEngineValue.DeepSeekTui) {
     applyExternalAgentConfigForEngine(engine, config.deepseekTuiConfigSource);
+    return;
+  }
+  if (engine === CoworkAgentEngineValue.JiuwenSwarm) {
+    return;
   }
 };
 
@@ -1706,6 +1714,7 @@ const isExternalAgentProviderAppType = (value: unknown): value is ExternalAgentP
   || value === 'grok'
   || value === 'qwen'
   || value === 'deepseek_tui'
+  || value === 'jiuwenswarm'
 );
 
 const normalizeAgentEngineSnapshotAppTypes = (value: unknown): ExternalAgentProviderAppType[] => {
@@ -2281,6 +2290,13 @@ const getCoworkEngineRouter = () => {
         getCurrentProvider: (appType) => getExternalAgentProviderStore().getCurrentProvider(appType),
       });
     }
+    if (!jiuwenSwarmRuntimeAdapter) {
+      jiuwenSwarmRuntimeAdapter = new ExternalCliRuntimeAdapter({
+        engine: CoworkAgentEngineValue.JiuwenSwarm,
+        store: getCoworkStore(),
+        getCurrentProvider: (appType) => getExternalAgentProviderStore().getCurrentProvider(appType),
+      });
+    }
     if (!deepSeekTuiRuntimeAdapter) {
       deepSeekTuiRuntimeAdapter = new DeepSeekTuiRuntimeAdapter({
         store: getCoworkStore(),
@@ -2307,6 +2323,7 @@ const getCoworkEngineRouter = () => {
       grokBuildRuntime: grokBuildRuntimeAdapter,
       qwenCodeRuntime: qwenCodeRuntimeAdapter,
       deepSeekTuiRuntime: deepSeekTuiRuntimeAdapter,
+      jiuwenSwarmRuntime: jiuwenSwarmRuntimeAdapter,
       telemetryTracker: getRuntimeTelemetryTracker(),
     });
   }
@@ -2911,6 +2928,7 @@ const getDesktopPetEngineLabel = (engine: CoworkAgentEngine): string => {
   if (engine === CoworkAgentEngineValue.GrokBuild) return 'Grok Build';
   if (engine === CoworkAgentEngineValue.QwenCode) return 'Qwen Code';
   if (engine === CoworkAgentEngineValue.DeepSeekTui) return 'DeepSeek-TUI';
+  if (engine === CoworkAgentEngineValue.JiuwenSwarm) return 'JiuwenSwarm';
   return 'WeSight';
 };
 

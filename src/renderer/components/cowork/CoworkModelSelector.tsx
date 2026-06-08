@@ -76,6 +76,9 @@ const resolveLocalCliAppType = (
   ) {
     return 'deepseek_tui';
   }
+  if (config.agentEngine === CoworkAgentEngine.JiuwenSwarm) {
+    return 'jiuwenswarm';
+  }
   return null;
 };
 
@@ -91,8 +94,16 @@ const getProviderModelFullLabel = (provider: ExternalAgentProvider | null): stri
     : provider.name;
 };
 
-const getProviderModelButtonLabel = (provider: ExternalAgentProvider | null): string => {
+const getProviderModelButtonLabel = (
+  provider: ExternalAgentProvider | null,
+  appType: ExternalAgentProviderAppType | null,
+): string => {
   if (!provider) return i18nService.t('coworkAgentLocalModelUnknown');
+  if (appType === 'jiuwenswarm') {
+    return provider.summary.model
+      ? compactModelLabel(provider.summary.model)
+      : i18nService.t('coworkAgentLocalModelUnknown');
+  }
   return provider.summary.model
     ? compactModelLabel(provider.summary.model)
     : provider.name;
@@ -239,7 +250,7 @@ const CoworkModelSelector: React.FC<CoworkModelSelectorProps> = ({
         title={getProviderModelFullLabel(currentProvider)}
       >
         <span className="min-w-0 truncate text-sm font-medium">
-          {getProviderModelButtonLabel(currentProvider)}
+          {getProviderModelButtonLabel(currentProvider, appType)}
         </span>
         <ChevronDownIcon className="h-4 w-4 shrink-0 text-secondary" />
       </button>

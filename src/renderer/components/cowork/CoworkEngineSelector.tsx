@@ -49,6 +49,16 @@ const ENGINE_OPTIONS: Array<{
     hintKey: 'coworkAgentEngineClaudeCodeHint',
   },
   {
+    engine: CoworkAgentEngine.JiuwenSwarm,
+    labelKey: 'coworkAgentEngineJiuwenSwarm',
+    hintKey: 'coworkAgentEngineJiuwenSwarmHint',
+  },
+  {
+    engine: CoworkAgentEngine.OpenCode,
+    labelKey: 'coworkAgentEngineOpenCode',
+    hintKey: 'coworkAgentEngineOpenCodeHint',
+  },
+  {
     engine: CoworkAgentEngine.Codex,
     labelKey: 'coworkAgentEngineCodex',
     hintKey: 'coworkAgentEngineCodexHint',
@@ -57,11 +67,6 @@ const ENGINE_OPTIONS: Array<{
     engine: CoworkAgentEngine.CodexApp,
     labelKey: 'coworkAgentEngineCodexApp',
     hintKey: 'coworkAgentEngineCodexAppHint',
-  },
-  {
-    engine: CoworkAgentEngine.OpenCode,
-    labelKey: 'coworkAgentEngineOpenCode',
-    hintKey: 'coworkAgentEngineOpenCodeHint',
   },
   {
     engine: CoworkAgentEngine.GrokBuild,
@@ -88,7 +93,8 @@ const isCliEngine = (engine: CoworkAgentEngineType): boolean => {
     || engine === CoworkAgentEngine.OpenCode
     || engine === CoworkAgentEngine.GrokBuild
     || engine === CoworkAgentEngine.QwenCode
-    || engine === CoworkAgentEngine.DeepSeekTui;
+    || engine === CoworkAgentEngine.DeepSeekTui
+    || engine === CoworkAgentEngine.JiuwenSwarm;
 };
 
 type CliEngineStatus = ExternalAgentEnvironmentSnapshot['engines'][number];
@@ -138,6 +144,7 @@ const getCliAppTypeForEngine = (engine: CoworkAgentEngineType): ExternalAgentPro
   if (engine === CoworkAgentEngine.GrokBuild) return 'grok';
   if (engine === CoworkAgentEngine.QwenCode) return 'qwen';
   if (engine === CoworkAgentEngine.DeepSeekTui) return 'deepseek_tui';
+  if (engine === CoworkAgentEngine.JiuwenSwarm) return 'jiuwenswarm';
   return null;
 };
 

@@ -61,7 +61,41 @@ const SUPPORTED_COWORK_SLASH_COMMANDS: SlashCommandEntry[] = [
   { command: '/memory', descriptionKey: 'coworkSlashCommandMemory' },
 ];
 
+const JIUWEN_SWARM_SLASH_COMMANDS: SlashCommandEntry[] = [
+  { command: '/plan', descriptionKey: 'coworkSlashCommandPlan' },
+  { command: '/resume', descriptionKey: 'coworkSlashCommandResume' },
+  { command: '/new_session', descriptionKey: 'coworkSlashCommandNewSession' },
+  { command: '/mode', descriptionKey: 'coworkSlashCommandMode' },
+  { command: '/switch', descriptionKey: 'coworkSlashCommandSwitch' },
+  { command: '/skills', descriptionKey: 'coworkSlashCommandSkills' },
+  { command: '/model', descriptionKey: 'coworkSlashCommandModel' },
+  { command: '/mcp', descriptionKey: 'coworkSlashCommandMcp' },
+  { command: '/diff', descriptionKey: 'coworkSlashCommandDiff' },
+  { command: '/compact', descriptionKey: 'coworkSlashCommandCompact' },
+  { command: '/init', descriptionKey: 'coworkSlashCommandInit' },
+  { command: '/branch', descriptionKey: 'coworkSlashCommandBranch' },
+  { command: '/rewind', descriptionKey: 'coworkSlashCommandRewind' },
+  { command: '/memory', descriptionKey: 'coworkSlashCommandMemory' },
+  { command: '/cron', descriptionKey: 'coworkSlashCommandCron' },
+  { command: '/context', descriptionKey: 'coworkSlashCommandContext' },
+  { command: '/workspace', descriptionKey: 'coworkSlashCommandWorkspace' },
+  { command: '/status', descriptionKey: 'coworkSlashCommandStatus' },
+  { command: '/permissions', descriptionKey: 'coworkSlashCommandPermissions' },
+  { command: '/sandbox', descriptionKey: 'coworkSlashCommandSandbox' },
+  { command: '/evolve', descriptionKey: 'coworkSlashCommandEvolve' },
+  { command: '/evolve_list', descriptionKey: 'coworkSlashCommandEvolveList' },
+  { command: '/evolve_simplify', descriptionKey: 'coworkSlashCommandEvolveSimplify' },
+  { command: '/evolve_rebuild', descriptionKey: 'coworkSlashCommandEvolveRebuild' },
+  { command: '/teamskills', descriptionKey: 'coworkSlashCommandTeamSkills' },
+  { command: '/export', descriptionKey: 'coworkSlashCommandExport' },
+  { command: '/auto-harness', descriptionKey: 'coworkSlashCommandAutoHarness' },
+  { command: '/help', descriptionKey: 'coworkSlashCommandHelp' },
+];
+
 const getSlashCommandsForEngine = (engine: CoworkAgentEngine | undefined): SlashCommandEntry[] => {
+  if (engine === CoworkAgentEngine.JiuwenSwarm) {
+    return JIUWEN_SWARM_SLASH_COMMANDS;
+  }
   if (
     engine === CoworkAgentEngine.ClaudeCode
     || engine === CoworkAgentEngine.Codex
@@ -944,6 +978,8 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                       ? 'coworkSlashCommandsQwenCode'
                       : agentEngine === CoworkAgentEngine.DeepSeekTui
                         ? 'coworkSlashCommandsDeepSeekTui'
+                      : agentEngine === CoworkAgentEngine.JiuwenSwarm
+                        ? 'coworkSlashCommandsJiuwenSwarm'
                         : 'coworkSlashCommandsWesight'
               )}
             </div>

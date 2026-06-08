@@ -124,6 +124,7 @@ const OPENCODE_APP_TYPE: ExternalAgentProviderAppType = 'opencode';
 const GROK_APP_TYPE: ExternalAgentProviderAppType = 'grok';
 const QWEN_APP_TYPE: ExternalAgentProviderAppType = 'qwen';
 const DEEPSEEK_TUI_APP_TYPE: ExternalAgentProviderAppType = 'deepseek_tui';
+const JIUWENSWARM_APP_TYPE: ExternalAgentProviderAppType = 'jiuwenswarm';
 const INTERNAL_META_KEY = '__wesightProviderMeta';
 
 const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-5';
@@ -211,6 +212,9 @@ const getQwenCodeSettingsPath = (): string => path.join(getQwenCodeConfigDir(), 
 const getQwenCodeOauthPath = (): string => path.join(getQwenCodeConfigDir(), 'oauth_creds.json');
 const getDeepSeekTuiConfigDir = (): string => path.join(homeDir(), '.deepseek');
 const getDeepSeekTuiConfigPath = (): string => path.join(getDeepSeekTuiConfigDir(), 'config.toml');
+const getJiuwenSwarmConfigDir = (): string => path.join(homeDir(), '.jiuwenswarm');
+const getJiuwenSwarmConfigPath = (): string => path.join(getJiuwenSwarmConfigDir(), 'config', 'config.yaml');
+const getJiuwenSwarmEnvPath = (): string => path.join(getJiuwenSwarmConfigDir(), 'config', '.env');
 
 const getLiveConfigPaths = (appType: ExternalAgentProviderAppType): ExternalAgentProviderListResult['liveConfigPaths'] => {
   if (appType === CLAUDE_APP_TYPE) {
@@ -253,6 +257,12 @@ const getLiveConfigPaths = (appType: ExternalAgentProviderAppType): ExternalAgen
     return {
       primaryConfigPath: getDeepSeekTuiConfigPath(),
       secondaryConfigPaths: [path.join(getDeepSeekTuiConfigDir(), 'sessions')],
+    };
+  }
+  if (appType === JIUWENSWARM_APP_TYPE) {
+    return {
+      primaryConfigPath: getJiuwenSwarmConfigPath(),
+      secondaryConfigPaths: [getJiuwenSwarmEnvPath()],
     };
   }
   return {
@@ -311,6 +321,26 @@ const getNestedRecord = (value: unknown, key: string): Record<string, unknown> =
 
 const getString = (value: unknown): string => {
   return typeof value === 'string' ? value : '';
+};
+
+const parseDotenvText = (text: string): Record<string, string> => {
+  const values: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const equalsIndex = trimmed.indexOf('=');
+    if (equalsIndex <= 0) continue;
+    const key = trimmed.slice(0, equalsIndex).trim();
+    let value = trimmed.slice(equalsIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"'))
+      || (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    values[key] = value;
+  }
+  return values;
 };
 
 const resolveOpenClawCurrentModel = (config: Record<string, unknown>): string => {
@@ -389,6 +419,14 @@ const summarizeProvider = (
 
   if (appType === DEEPSEEK_TUI_APP_TYPE) {
     return summarizeDeepSeekTuiSettingsConfig(settingsConfig);
+  }
+  if (appType === JIUWENSWARM_APP_TYPE) {
+    const env = getNestedRecord(settingsConfig, 'env');
+    return {
+      apiKey: getString(env.API_KEY),
+      baseUrl: getString(env.API_BASE),
+      model: getString(env.MODEL_NAME),
+    };
   }
   if (appType === GROK_APP_TYPE) {
     return {
@@ -516,6 +554,7 @@ export const appTypeFromEngine = (engine: string): ExternalAgentProviderAppType 
   if (engine === 'grok_build') return GROK_APP_TYPE;
   if (engine === 'qwen_code') return QWEN_APP_TYPE;
   if (engine === 'deepseek_tui') return DEEPSEEK_TUI_APP_TYPE;
+  if (engine === 'jiuwenswarm') return JIUWENSWARM_APP_TYPE;
   return null;
 };
 
@@ -686,6 +725,8 @@ export class ExternalAgentProviderStore {
           ? 'Local Qwen Code'
           : appType === DEEPSEEK_TUI_APP_TYPE
             ? 'Local DeepSeek-TUI'
+            : appType === JIUWENSWARM_APP_TYPE
+              ? 'JiuwenSwarm Config'
             : 'Local Codex';
     return this.saveProvider({
       appType,
@@ -705,6 +746,7 @@ export class ExternalAgentProviderStore {
       || appType === GROK_APP_TYPE
       || appType === QWEN_APP_TYPE
       || appType === DEEPSEEK_TUI_APP_TYPE
+      || appType === JIUWENSWARM_APP_TYPE
     ) {
       return 0;
     }
@@ -782,6 +824,7 @@ export class ExternalAgentProviderStore {
       || appType === GROK_APP_TYPE
       || appType === QWEN_APP_TYPE
       || appType === DEEPSEEK_TUI_APP_TYPE
+      || appType === JIUWENSWARM_APP_TYPE
     ) return null;
     const settings = readCcSwitchSettings();
     const value = appType === CLAUDE_APP_TYPE
@@ -826,6 +869,7 @@ export class ExternalAgentProviderStore {
       || appType === GROK_APP_TYPE
       || appType === QWEN_APP_TYPE
       || appType === DEEPSEEK_TUI_APP_TYPE
+      || appType === JIUWENSWARM_APP_TYPE
     ) return;
     const providerId = this.getCcSwitchProviderId(provider);
     if (!providerId) return;
@@ -870,6 +914,7 @@ export class ExternalAgentProviderStore {
       || appType === GROK_APP_TYPE
       || appType === QWEN_APP_TYPE
       || appType === DEEPSEEK_TUI_APP_TYPE
+      || appType === JIUWENSWARM_APP_TYPE
     ) return;
     const currentProviderId = this.getCcSwitchCurrentProviderId(appType);
     const currentProvider = currentProviderId
@@ -926,6 +971,10 @@ export class ExternalAgentProviderStore {
       return;
     }
     if (appType === GROK_APP_TYPE) {
+      this.importLiveProviderIfEmpty(appType);
+      return;
+    }
+    if (appType === JIUWENSWARM_APP_TYPE) {
       this.importLiveProviderIfEmpty(appType);
       return;
     }
@@ -1260,6 +1309,18 @@ export class ExternalAgentProviderStore {
         provider: config.provider ?? 'deepseek',
         config,
         model: config.default_text_model ?? DEFAULT_DEEPSEEK_TUI_LOCAL_MODEL,
+      };
+    }
+    if (appType === JIUWENSWARM_APP_TYPE) {
+      const configPath = getJiuwenSwarmConfigPath();
+      const envPath = getJiuwenSwarmEnvPath();
+      if (!fs.existsSync(configPath) && !fs.existsSync(envPath)) return null;
+      const env = fs.existsSync(envPath)
+        ? parseDotenvText(fs.readFileSync(envPath, 'utf8'))
+        : {};
+      return {
+        env,
+        model: env.MODEL_NAME || '',
       };
     }
     const auth = readJsonObject(getCodexAuthPath()) ?? {};

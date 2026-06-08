@@ -15,6 +15,7 @@ export const CoworkAgentEngine = {
   GrokBuild: 'grok_build',
   QwenCode: 'qwen_code',
   DeepSeekTui: 'deepseek_tui',
+  JiuwenSwarm: 'jiuwenswarm',
 } as const;
 
 export type CoworkAgentEngine = typeof CoworkAgentEngine[keyof typeof CoworkAgentEngine];
@@ -26,9 +27,10 @@ export const CoworkAgentEngineValues = [
   CoworkAgentEngine.OpenClaw,
   CoworkAgentEngine.Hermes,
   CoworkAgentEngine.ClaudeCode,
+  CoworkAgentEngine.JiuwenSwarm,
+  CoworkAgentEngine.OpenCode,
   CoworkAgentEngine.Codex,
   CoworkAgentEngine.CodexApp,
-  CoworkAgentEngine.OpenCode,
   CoworkAgentEngine.GrokBuild,
   CoworkAgentEngine.QwenCode,
   CoworkAgentEngine.DeepSeekTui,
@@ -37,9 +39,10 @@ export const CoworkAgentEngineValues = [
 export const CliCoworkAgentEngines = [
   CoworkAgentEngine.OpenClaw,
   CoworkAgentEngine.ClaudeCode,
+  CoworkAgentEngine.JiuwenSwarm,
+  CoworkAgentEngine.OpenCode,
   CoworkAgentEngine.Codex,
   CoworkAgentEngine.Hermes,
-  CoworkAgentEngine.OpenCode,
   CoworkAgentEngine.GrokBuild,
   CoworkAgentEngine.QwenCode,
   CoworkAgentEngine.DeepSeekTui,

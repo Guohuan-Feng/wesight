@@ -51,6 +51,22 @@ const AGENT_SETUP_TARGETS: AgentSetupTarget[] = [
     recommended: true,
   },
   {
+    engine: CoworkAgentEngine.JiuwenSwarm,
+    appType: 'jiuwenswarm',
+    labelKey: 'coworkAgentEngineJiuwenSwarm',
+    hintKey: 'coworkAgentEngineJiuwenSwarmHint',
+    primary: true,
+    recommended: false,
+  },
+  {
+    engine: CoworkAgentEngine.OpenCode,
+    appType: 'opencode',
+    labelKey: 'coworkAgentEngineOpenCode',
+    hintKey: 'coworkAgentEngineOpenCodeHint',
+    primary: true,
+    recommended: false,
+  },
+  {
     engine: CoworkAgentEngine.Codex,
     appType: 'codex',
     labelKey: 'coworkAgentEngineCodex',
@@ -72,14 +88,6 @@ const AGENT_SETUP_TARGETS: AgentSetupTarget[] = [
     labelKey: 'coworkAgentEngineHermes',
     hintKey: 'coworkAgentEngineHermesHint',
     primary: true,
-    recommended: false,
-  },
-  {
-    engine: CoworkAgentEngine.OpenCode,
-    appType: 'opencode',
-    labelKey: 'coworkAgentEngineOpenCode',
-    hintKey: 'coworkAgentEngineOpenCodeHint',
-    primary: false,
     recommended: false,
   },
   {

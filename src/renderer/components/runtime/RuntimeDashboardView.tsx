@@ -149,6 +149,7 @@ const getEngineLabel = (engine: string): string => {
   if (engine === CoworkAgentEngine.GrokBuild) return i18nService.t('coworkAgentEngineGrokBuild');
   if (engine === CoworkAgentEngine.QwenCode) return i18nService.t('coworkAgentEngineQwenCode');
   if (engine === CoworkAgentEngine.DeepSeekTui) return i18nService.t('coworkAgentEngineDeepSeekTui');
+  if (engine === CoworkAgentEngine.JiuwenSwarm) return i18nService.t('coworkAgentEngineJiuwenSwarm');
   return i18nService.t('coworkAgentEngineClaudeLegacy');
 };
 
@@ -208,6 +209,9 @@ const resolveLocalCliAppType = (
     && config.deepseekTuiConfigSource === ExternalAgentConfigSource.LocalCli
   ) {
     return 'deepseek_tui';
+  }
+  if (engine === CoworkAgentEngine.JiuwenSwarm) {
+    return 'jiuwenswarm';
   }
   return null;
 };
