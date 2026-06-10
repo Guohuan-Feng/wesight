@@ -398,7 +398,11 @@ const summarizeProvider = (
       apiKey: getString(env.ANTHROPIC_AUTH_TOKEN) || getString(env.ANTHROPIC_API_KEY),
       baseUrl: getString(env.ANTHROPIC_BASE_URL),
       model: getString(env.ANTHROPIC_MODEL)
-        || getString(env.ANTHROPIC_DEFAULT_SONNET_MODEL),
+        || getString(env.ANTHROPIC_DEFAULT_SONNET_MODEL)
+        || getString(env.ANTHROPIC_DEFAULT_OPUS_MODEL)
+        || getString(env.ANTHROPIC_DEFAULT_HAIKU_MODEL)
+        || getString(env.ANTHROPIC_SMALL_FAST_MODEL)
+        || getString(settingsConfig.model),
     };
   }
 
@@ -990,7 +994,7 @@ export class ExternalAgentProviderStore {
       .prepare('SELECT id FROM external_agent_providers WHERE app_type = ? LIMIT 1')
       .get(appType));
     if (!hasAnyProvider || imported === 0) {
-      this.importLiveProviderIfEmpty(appType);
+      this.importLiveProvider(appType);
     }
   }
 
